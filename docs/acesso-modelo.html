@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cristal Master no ar</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--txt:#14212b;--mut:#4a5b68;--cor:#0a6fb8;--borda:#d5dde3}
+@media (prefers-color-scheme:dark){:root{--bg:#10171d;--card:#1a242c;--txt:#eaf0f4;--mut:#9fb1bd;--cor:#5ab4f0;--borda:#2c3a45}}
+body{margin:0;font-family:system-ui,Arial,sans-serif;background:var(--bg);color:var(--txt)}
+main{max-width:760px;margin:0 auto;padding:24px 16px}
+h1{margin:0 0 4px;font-size:26px}.sub{margin:0 0 20px;color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--borda);border-radius:14px;padding:18px;margin-bottom:16px}
+.card h2{margin:0 0 10px;font-size:19px}
+.qr{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+canvas{background:#fff;padding:12px;border-radius:10px;width:260px;height:260px;image-rendering:pixelated}
+.url{font-family:ui-monospace,Consolas,monospace;font-size:17px;word-break:break-all;color:var(--cor);font-weight:700}
+ol{margin:8px 0 0;padding-left:20px;color:var(--mut)}li{margin:5px 0}
+a.btn{display:inline-block;margin-top:6px;padding:12px 20px;background:var(--cor);color:#fff;border-radius:10px;text-decoration:none;font-weight:700}
+@media (prefers-color-scheme:dark){a.btn{color:#08131b}}
+small{color:var(--mut)}
+</style></head><body><main>
+<h1>Cristal Master está no ar</h1>
+<p class="sub">Mantenha a janela preta do iniciar.bat aberta. Para encerrar, feche-a ou use Ctrl + C.</p>
+
+<div class="card"><h2>No celular</h2>
+<div class="qr"><canvas id="qr" width="260" height="260"></canvas>
+<div><div>Aponte a câmera do celular para o QR Code ou digite:</div><div class="url" id="urlc"></div>
+<ol><li>O celular deve estar no <b>mesmo Wi-Fi</b> deste computador.</li>
+<li>Se aparecer o aviso de certificado, toque em <b>Avançado</b> e continue.</li>
+<li>Toque em <b>Ler QR</b> e permita a câmera.</li></ol></div></div></div>
+
+<div class="card"><h2>Neste computador</h2>
+<a class="btn" id="pc" href="#">Abrir o sistema</a>
+<p><small>Se o navegador avisar que a conexão não é particular, escolha <b>Avançado</b> e continue: o certificado é local, gerado por este computador.</small></p></div>
+
+<script>
+/* Gerador de QR Code (modo byte, correcao M, versoes 1-10), sem dependencias. Baseado no algoritmo padrao ISO 18004. */
+function qrMatriz(texto) {
+  var bytes = Array.from(new TextEncoder().encode(texto));
+  var ECC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26];      // codewords de correcao por bloco (nivel M)
+  var BLOCOS = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5];             // numero de blocos (nivel M)
+  function brutos(v) {
+    var r = (16 * v + 128) * v + 64;
+    if (v >= 2) { var n = Math.floor(v / 7) + 2; r -= (25 * n - 10) * n - 55; if (v >= 7) r -= 36; }
+    return r;
+  }
+  var ver, dados;
+  for (ver = 1; ver <= 10; ver++) {
+    var cap = Math.floor(brutos(ver) / 8) - ECC[ver] * BLOCOS[ver];
+    var bitsCont = ver < 10 ? 8 : 16;
+    if (4 + bitsCont + bytes.length * 8 <= cap * 8) { dados = cap; break; }
+  }
+  if (!dados) throw new Error('Texto longo demais para o QR');
+  var bits = [];
+  function add(v, n) { for (var i = n - 1; i >= 0; i--) bits.push((v >>> i) & 1); }
+  add(4, 4); add(bytes.length, ver < 10 ? 8 : 16);
+  bytes.forEach(function (b) { add(b, 8); });
+  add(0, Math.min(4, dados * 8 - bits.length));
+  while (bits.length % 8) bits.push(0);
+  for (var pad = 0xEC; bits.length < dados * 8; pad ^= 0xEC ^ 0x11) add(pad, 8);
+  var cw = [];
+  for (var i = 0; i < bits.length; i += 8) { var b = 0; for (var k = 0; k < 8; k++) b = (b << 1) | bits[i + k]; cw.push(b); }
+
+  // Reed-Solomon sobre GF(256)
+  function mul(x, y) { var z = 0; for (var i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z; }
+  function gerador(g) { var r = []; for (var i = 0; i < g - 1; i++) r.push(0); r.push(1); var raiz = 1;
+    for (var i = 0; i < g; i++) { for (var j = 0; j < r.length; j++) { r[j] = mul(r[j], raiz); if (j + 1 < r.length) r[j] ^= r[j + 1]; } raiz = mul(raiz, 2); } return r; }
+  function resto(d, g) { var r = g.map(function () { return 0; });
+    d.forEach(function (b) { var f = b ^ r.shift(); r.push(0); g.forEach(function (c, i) { r[i] ^= mul(c, f); }); }); return r; }
+  var nb = BLOCOS[ver], eb = ECC[ver], rawCw = Math.floor(brutos(ver) / 8);
+  var curtos = nb - rawCw % nb, lenCurto = Math.floor(rawCw / nb), gen = gerador(eb), blocos = [];
+  for (var i = 0, p = 0; i < nb; i++) {
+    var d = cw.slice(p, p + lenCurto - eb + (i < curtos ? 0 : 1)); p += d.length;
+    var e = resto(d, gen); if (i < curtos) d.push(0); blocos.push(d.concat(e));
+  }
+  var final = [];
+  for (var i = 0; i < blocos[0].length; i++) blocos.forEach(function (bl, j) { if (i != lenCurto - eb || j >= curtos) final.push(bl[i]); });
+
+  // Matriz
+  var n = ver * 4 + 17, m = [], fn = [];
+  for (var y = 0; y < n; y++) { m.push(new Array(n).fill(false)); fn.push(new Array(n).fill(false)); }
+  function set(x, y, c) { m[y][x] = c; fn[y][x] = true; }
+  for (var i = 0; i < n; i++) { set(6, i, i % 2 == 0); set(i, 6, i % 2 == 0); }
+  function finder(cx, cy) { for (var dy = -4; dy <= 4; dy++) for (var dx = -4; dx <= 4; dx++) {
+    var d = Math.max(Math.abs(dx), Math.abs(dy)), x = cx + dx, y = cy + dy;
+    if (x >= 0 && x < n && y >= 0 && y < n) set(x, y, d != 2 && d != 4); } }
+  finder(3, 3); finder(n - 4, 3); finder(3, n - 4);
+  var pos = [];
+  if (ver > 1) { var na = Math.floor(ver / 7) + 2, passo = Math.ceil((ver * 4 + 4) / (na * 2 - 2)) * 2; pos = [6];
+    for (var q = n - 7; pos.length < na; q -= passo) pos.splice(1, 0, q); }
+  pos.forEach(function (a, i) { pos.forEach(function (b, j) {
+    if ((i == 0 && j == 0) || (i == 0 && j == pos.length - 1) || (i == pos.length - 1 && j == 0)) return;
+    for (var dy = -2; dy <= 2; dy++) for (var dx = -2; dx <= 2; dx++) set(a + dx, b + dy, Math.max(Math.abs(dx), Math.abs(dy)) != 1); }); });
+  function formato(mask) {
+    var d = (0 << 3) | mask, r = d; for (var i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+    var bt = ((d << 10) | r) ^ 0x5412, g = function (i) { return ((bt >>> i) & 1) != 0; };
+    for (var i = 0; i <= 5; i++) set(8, i, g(i)); set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8));
+    for (var i = 9; i < 15; i++) set(14 - i, 8, g(i));
+    for (var i = 0; i < 8; i++) set(n - 1 - i, 8, g(i));
+    for (var i = 8; i < 15; i++) set(8, n - 15 + i, g(i));
+    set(8, n - 8, true);
+  }
+  formato(0);
+  if (ver >= 7) { var r = ver; for (var i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25);
+    var bt = (ver << 12) | r; for (var i = 0; i < 18; i++) { var c = ((bt >>> i) & 1) != 0, a = n - 11 + i % 3, b = Math.floor(i / 3); set(a, b, c); set(b, a, c); } }
+  // Dados em zigue-zague
+  var idx = 0;
+  for (var dir = n - 1; dir >= 1; dir -= 2) { if (dir == 6) dir = 5;
+    for (var vert = 0; vert < n; vert++) for (var j = 0; j < 2; j++) {
+      var x = dir - j, cima = ((dir + 1) & 2) == 0, y = cima ? n - 1 - vert : vert;
+      if (!fn[y][x] && idx < final.length * 8) { m[y][x] = ((final[idx >>> 3] >>> (7 - (idx & 7))) & 1) != 0; idx++; } } }
+  // Mascara: escolhe a de menor penalidade simples (sequencias iguais >= 5)
+  function inverte(mk, x, y) { switch (mk) { case 0: return (x + y) % 2 == 0; case 1: return y % 2 == 0; case 2: return x % 3 == 0;
+    case 3: return (x + y) % 3 == 0; case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 == 0;
+    case 5: return x * y % 2 + x * y % 3 == 0; case 6: return (x * y % 2 + x * y % 3) % 2 == 0; default: return ((x + y) % 2 + x * y % 3) % 2 == 0; } }
+  function aplica(mk) { for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (!fn[y][x] && inverte(mk, x, y)) m[y][x] = !m[y][x]; }
+  function penal() { var p = 0, i, j, run, ult;
+    for (var eixo = 0; eixo < 2; eixo++) for (i = 0; i < n; i++) { run = 0; ult = null;
+      for (j = 0; j < n; j++) { var c = eixo ? m[j][i] : m[i][j]; if (c === ult) { run++; if (run == 5) p += 3; else if (run > 5) p++; } else { ult = c; run = 1; } } }
+    return p; }
+  var melhor = 0, menor = Infinity;
+  for (var mk = 0; mk < 8; mk++) { aplica(mk); var s = penal(); aplica(mk); if (s < menor) { menor = s; melhor = mk; } }
+  aplica(melhor); formato(melhor);
+  return m;
+}
+if (typeof module !== 'undefined') module.exports = qrMatriz;
+
+(function () {
+  var urlCelular = "__URL_CELULAR__", urlPc = "__URL_PC__";
+  document.getElementById('urlc').textContent = urlCelular;
+  document.getElementById('pc').href = urlPc;
+  try {
+    var m = qrMatriz(urlCelular), n = m.length, borda = 2, tam = n + borda * 2;
+    var c = document.getElementById('qr'), g = c.getContext('2d'), e = Math.floor(260 / tam);
+    c.width = c.height = tam * e; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+    for (var y = 0; y < n; y++) for (var x = 0; x < n; x++) if (m[y][x]) g.fillRect((x + borda) * e, (y + borda) * e, e, e);
+  } catch (err) { document.getElementById('qr').style.display = 'none'; }
+})();
+</script></main></body></html>

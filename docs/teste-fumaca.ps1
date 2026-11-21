@@ -5,12 +5,14 @@
 #   powershell -ExecutionPolicy Bypass -File docs\teste-fumaca.ps1
 #   powershell -ExecutionPolicy Bypass -File docs\teste-fumaca.ps1 -Api https://localhost:8443
 # Resultado: uma linha OK/FALHOU por verificacao e, no fim, o total. Codigo de saida 0 = tudo certo.
-param([string]$Api = 'http://localhost:8080')
+param([string]$Api = '')
 
-if ($Api -like 'https://*') {
-    if ($PSVersionTable.PSVersion.Major -ge 6) {
-        $PSDefaultParameterValues['Invoke-WebRequest:SkipCertificateCheck'] = $true
-    } else {
+# Aceita o certificado autoassinado do perfil https (script de demonstracao local: use so contra a sua API).
+if ($PSVersionTable.PSVersion.Major -ge 6) {
+    $PSDefaultParameterValues['Invoke-WebRequest:SkipCertificateCheck'] = $true
+    $PSDefaultParameterValues['Invoke-RestMethod:SkipCertificateCheck'] = $true
+} else {
+    if (-not ('CmTrustAll' -as [type])) {
         Add-Type @"
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
@@ -18,9 +20,21 @@ public class CmTrustAll : ICertificatePolicy {
     public bool CheckValidationResult(ServicePoint sp, X509Certificate c, WebRequest r, int p) { return true; }
 }
 "@
-        [System.Net.ServicePointManager]::CertificatePolicy = New-Object CmTrustAll
-        [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
     }
+    [System.Net.ServicePointManager]::CertificatePolicy = New-Object CmTrustAll
+    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+}
+
+# Sem -Api, procura sozinho a API no ar: primeiro https://localhost:8443 (iniciar.bat), depois http://localhost:8080.
+if (-not $Api) {
+    foreach ($candidato in @('https://localhost:8443', 'http://localhost:8080')) {
+        try { Invoke-WebRequest -Uri "$candidato/health" -UseBasicParsing -TimeoutSec 4 | Out-Null; $Api = $candidato; break } catch { }
+    }
+    if (-not $Api) {
+        Write-Host 'Nao encontrei a API no ar (testei https://localhost:8443 e http://localhost:8080). Suba com o iniciar.bat e tente de novo.' -ForegroundColor Red
+        return
+    }
+    Write-Host "API encontrada em $Api"
 }
 
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -79,7 +93,7 @@ Write-Host "Teste de fumaca  |  API: $Api  |  execucao $s" -ForegroundColor Whit
 
 Write-Host "`n[1] Saude da API"
 $h = Chamar 'GET' '/health'
-if ($h.Status -eq 0) { Write-Host "API fora do ar em $Api. Suba a API e tente de novo." -ForegroundColor Red; exit 2 }
+if ($h.Status -eq 0) { Write-Host "API fora do ar em $Api. Suba a API e tente de novo." -ForegroundColor Red; $global:LASTEXITCODE = 2; return }
 Conferir 'GET /health responde 200' ($h.Status -eq 200) "status $($h.Status)"
 Conferir '/health diz que o banco esta conectado' ($h.Texto -like '*banco de dados conectado*') $h.Texto
 
@@ -138,8 +152,10 @@ Conferir 'existem tentativas bloqueadas registradas' (@($movs | Where-Object { $
 Write-Host ''
 if ($script:falhas -eq 0) {
     Write-Host "TUDO CERTO: $($script:total) verificacoes passaram." -ForegroundColor Green
-    exit 0
+    $global:LASTEXITCODE = 0
+    return
 } else {
     Write-Host "$($script:falhas) de $($script:total) verificacoes FALHARAM." -ForegroundColor Red
-    exit 1
+    $global:LASTEXITCODE = 1
+    return
 }

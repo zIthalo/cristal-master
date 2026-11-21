@@ -1,4 +1,5 @@
-# Inicia o Cristal Master para uso no celular (HTTPS, necessario para a camera ler QR Code).
+# Inicia o Cristal Master em HTTPS (necessario para a camera do celular ler QR Code), libera o firewall,
+# abre o navegador no PC e mostra um QR Code com o endereco para abrir no celular.
 # Uso: duplo clique em iniciar.bat  ou  powershell -ExecutionPolicy Bypass -File iniciar.ps1
 # Por padrao usa o banco H2 embutido (nao precisa de MySQL). Para usar o MySQL: iniciar.bat -Banco mysql
 # (MySQL ligado e, se o root tiver senha, defina DB_SENHA ou use o .env; veja o README).
@@ -115,15 +116,63 @@ if ($outros.Count -gt 0) {
   }
 }
 
+# 5) Firewall: libera a porta 8443 para o celular (so na primeira vez; o Windows pede permissao de Administrador)
+$regra = $null
+try { $regra = Get-NetFirewallRule -DisplayName 'Cristal Master' -ErrorAction Stop } catch { $regra = $null }
+if (-not $regra) {
+  Write-Host 'Liberando a porta 8443 no firewall para o celular (aceite o pedido de permissao do Windows)...' -ForegroundColor Yellow
+  $cmdFw = "New-NetFirewallRule -DisplayName 'Cristal Master' -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow -Profile Any | Out-Null"
+  try {
+    Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', $cmdFw)
+  } catch {
+    Write-Host 'Nao foi possivel liberar a porta. Se o celular nao abrir, rode como Administrador:' -ForegroundColor Yellow
+    Write-Host '  New-NetFirewallRule -DisplayName "Cristal Master" -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow -Profile Any'
+  }
+}
+
+# 6) Pagina de acesso com o QR Code do endereco do celular (gerada em certs\acesso.html)
+$urlCelular = "https://$ip`:8443/"
+$urlPc = 'https://localhost:8443/'
+$paginaAcesso = $null
+try {
+  $modelo = Get-Content -Raw -Encoding UTF8 'docs\acesso-modelo.html'
+  $paginaAcesso = Join-Path (Resolve-Path 'certs').Path 'acesso.html'
+  $conteudo = $modelo.Replace('__URL_CELULAR__', $urlCelular).Replace('__URL_PC__', $urlPc)
+  Set-Content -Path $paginaAcesso -Value $conteudo -Encoding UTF8
+} catch { $paginaAcesso = $null }
+
 Write-Host ''
-Write-Host "No celular (mesma rede Wi-Fi), abra:  https://$ip`:8443/" -ForegroundColor Green
-Write-Host 'No computador:                         https://localhost:8443/'
-Write-Host 'Aviso de certificado no celular: toque em Avancado e continue.'
-Write-Host 'Se o celular nao abrir, libere a porta (PowerShell como Administrador):'
-Write-Host '  New-NetFirewallRule -DisplayName "Cristal Master" -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow'
-Write-Host 'Para encerrar: Ctrl + C.'
+Write-Host "No celular (mesmo Wi-Fi), abra:  $urlCelular" -ForegroundColor Green
+Write-Host "No computador:                   $urlPc"
+Write-Host 'Aviso de certificado: toque/clique em Avancado e continue.'
+Write-Host 'Para encerrar: Ctrl + C ou feche esta janela.'
 Write-Host ''
+
+# 7) Sobe a API e, quando a porta 8443 abrir, abre o navegador (site + pagina com o QR Code)
 $perfis = 'https'
 if ($Banco -eq 'mysql') { $perfis = 'https,mysql' }
 Write-Host "Banco: $Banco"
-& $javaExe -jar $jar "--spring.profiles.active=$perfis"
+Write-Host 'Iniciando o sistema...'
+$proc = Start-Process -FilePath $javaExe -ArgumentList @('-jar', $jar, "--spring.profiles.active=$perfis") -NoNewWindow -PassThru
+$null = $proc.Handle
+$pronto = $false
+for ($t = 0; $t -lt 180; $t++) {
+  if ($proc.HasExited) { break }
+  try {
+    $tcp = New-Object System.Net.Sockets.TcpClient
+    $tcp.Connect('127.0.0.1', 8443)
+    $tcp.Close()
+    $pronto = $true
+    break
+  } catch { Start-Sleep -Milliseconds 500 }
+}
+if ($pronto) {
+  Write-Host ''
+  Write-Host 'Sistema no ar! Abrindo o navegador...' -ForegroundColor Green
+  Start-Process $urlPc
+  if ($paginaAcesso) { Start-Sleep -Seconds 1; Start-Process $paginaAcesso }
+} else {
+  Write-Host ''
+  Write-Host 'O sistema encerrou antes de ficar pronto. Veja a mensagem de erro acima (README, secao Problemas comuns).' -ForegroundColor Red
+}
+$proc.WaitForExit()

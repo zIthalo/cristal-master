@@ -1,14 +1,14 @@
 # Carrega lotes de demonstracao para a tela do operador.
 # Use com a API no ar e o banco LIMPO (as fileiras F01 a F05 nao podem estar ocupadas).
-# Executar no PowerShell, na raiz do projeto:  .\docs\carregar-demo.ps1   (ou: -Api https://localhost:8443)
-param([string]$Api = 'http://localhost:8080')   # com o perfil https: -Api https://localhost:8443
+# Executar no PowerShell, na raiz do projeto:  .\docs\carregar-demo.ps1   (sem -Api, ele acha a API sozinho)
+param([string]$Api = '')   # vazio = procura sozinho (https://localhost:8443 ou http://localhost:8080)
 
-# Aceita o certificado autoassinado do perfil https (https://localhost:8443). Em http nao faz nada.
-if ($Api -like 'https://*') {
-    if ($PSVersionTable.PSVersion.Major -ge 6) {
-        $PSDefaultParameterValues['Invoke-WebRequest:SkipCertificateCheck'] = $true
-        $PSDefaultParameterValues['Invoke-RestMethod:SkipCertificateCheck'] = $true
-    } else {
+# Aceita o certificado autoassinado do perfil https (script de demonstracao local: use so contra a sua API).
+if ($PSVersionTable.PSVersion.Major -ge 6) {
+    $PSDefaultParameterValues['Invoke-WebRequest:SkipCertificateCheck'] = $true
+    $PSDefaultParameterValues['Invoke-RestMethod:SkipCertificateCheck'] = $true
+} else {
+    if (-not ('CmTrustAll' -as [type])) {
         Add-Type @"
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
@@ -16,9 +16,21 @@ public class CmTrustAll : ICertificatePolicy {
     public bool CheckValidationResult(ServicePoint sp, X509Certificate c, WebRequest r, int p) { return true; }
 }
 "@
-        [System.Net.ServicePointManager]::CertificatePolicy = New-Object CmTrustAll
-        [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
     }
+    [System.Net.ServicePointManager]::CertificatePolicy = New-Object CmTrustAll
+    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+}
+
+# Sem -Api, procura sozinho a API no ar: primeiro https://localhost:8443 (iniciar.bat), depois http://localhost:8080.
+if (-not $Api) {
+    foreach ($candidato in @('https://localhost:8443', 'http://localhost:8080')) {
+        try { Invoke-WebRequest -Uri "$candidato/health" -UseBasicParsing -TimeoutSec 4 | Out-Null; $Api = $candidato; break } catch { }
+    }
+    if (-not $Api) {
+        Write-Host 'Nao encontrei a API no ar (testei https://localhost:8443 e http://localhost:8080). Suba com o iniciar.bat e tente de novo.' -ForegroundColor Red
+        return
+    }
+    Write-Host "API encontrada em $Api"
 }
 $u = $Api
 $lotes = @(
@@ -33,7 +45,9 @@ foreach ($l in $lotes) {
     $r = Invoke-RestMethod -Method Post -Uri "$u/api/lotes" -ContentType "application/json" -Body $l
     "Criado: $($r.codigoQr)"
   } catch {
-    "Falhou: $($_.ErrorDetails.Message)"
+    $msg = $_.ErrorDetails.Message
+    if (-not $msg) { $msg = $_.Exception.Message }
+    "Falhou: $msg"
   }
 }
-"Pronto. Abra $u/ no navegador."
+"Pronto. Abra $Api/ no navegador."

@@ -1143,3 +1143,53 @@ Entradas adicionadas ao final, sem alterar o histórico anterior. Contexto: a au
 **Não executado:** as alterações (sem PowerShell no ambiente da IA). A causa exata do travamento (processo duplicado ou OneDrive) não pôde ser confirmada pelo log e precisa ser conferida na máquina da equipe.
 
 ---
+
+## Prompt 55 (20/11/2026)
+
+**Prompt enviado:**
+
+> Existe alguma forma de colocarmos a aplicação para funcionar apenas abrindo um arquivo que sobe a API e já libera o acesso ao site para PC e para celular?
+
+**Análise:** o `iniciar.bat` já subia a API em HTTPS, mas ainda exigia passos manuais: liberar o firewall, abrir o navegador e digitar o IP no celular. A IA completou o fluxo de um clique. Um instalador `.exe` sem Java instalado continua fora do alcance (exigiria `jpackage` com JDK e Maven na máquina de build).
+
+**Ações realizadas:**
+
+- `iniciar.ps1`: cria a regra de firewall da porta 8443 (pede permissão de Administrador uma única vez); gera `certs\acesso.html` a partir do modelo; sobe a API com `Start-Process`, espera a porta 8443 abrir e abre o navegador no sistema e na página de acesso.
+- `docs/acesso-modelo.html`: página com o QR Code do endereço do celular, instruções e botão para o PC. O QR é gerado por um codificador em JavaScript puro, sem bibliotecas e sem internet.
+- `README.md`: seção "Uso no celular" reescrita para o fluxo de um clique.
+
+**Verificado no ambiente da IA:** o codificador de QR (versões 1 a 8, com vários blocos de correção) foi decodificado de volta com OpenCV em 8 de 8 textos; a página foi renderizada no Chromium (Playwright) sem erro de JavaScript e o QR da captura de tela decodificou exatamente `https://192.168.1.5:8443/`; a sintaxe do `iniciar.ps1` foi conferida por balanceamento.
+
+**Não executado:** o `iniciar.ps1` (sem PowerShell no ambiente da IA): firewall com elevação, detecção da porta, abertura do navegador e a leitura do QR pelo celular. A equipe deve testar.
+
+---
+
+## Prompt 56 (21/11/2026) — Roteirização do vídeo pitch (Saga SENAI)
+
+**Prompt enviado:**
+
+> Estamos trabalhando neste projeto em um grupo de 3 pessoas. Precisamos fazer um vídeo pitch sobre este projeto. *(regras da entrega: 2 a 3 minutos, YouTube público ou não listado, integrantes aparecendo e falando, proibida voz sintética, IA só para estruturar o roteiro; estrutura em 4 blocos: gancho e dor real, solução proposta, demonstração na prática, diferencial e convite; passo a passo de gravação, edição e publicação; prompt sugerido para gerar o roteiro)*
+
+**Contexto usado pela IA:** README e AI_LOG do projeto (empresa Cristal Master, resinas e aditivos; problema do FIFO quebrado e do saldo digitado só no fim do turno; solução em PWA com QR Code; demonstração com `carregar-demo.ps1` e o roteiro do README).
+
+**O que a IA entregou:** rascunho de roteiro de ~335 palavras em 4 blocos com falas divididas entre os três integrantes, indicação de rosto/tela em cada trecho, ordem de demonstração baseada no roteiro de testes do README, checklist de gravação e publicação e alertas (não prometer o que ainda não foi testado, confirmar a data da apresentação).
+
+**Regra cumprida:** a IA ajudou apenas a estruturar o texto. A fala e a gravação são da equipe, sem narração ou voz sintética.
+
+**Intervenção humana e refatoração:** [A EQUIPE PREENCHE: o que mudaram no texto para soar natural, quem falou cada bloco, tempo cronometrado do ensaio e do vídeo final, link do YouTube (público ou não listado) testado em aba anônima.]
+
+---
+
+## Prompt 57 (21/11/2026)
+
+**Prompt enviado:**
+
+> docs\carregar-demo.ps1 -Api — Rodei este arquivo pela IDE vscode e apareceu isto no terminal: *(5 linhas `Falhou:` em branco, seguidas de `Pronto. Abra http://localhost:8080/ no navegador.`)*
+
+**Diagnóstico:** o botão Run do VS Code executa o script sem argumentos, então valeu o endereço padrão `http://localhost:8080`. A API estava no ar pelo `iniciar.bat`, que só atende em HTTPS na porta 8443; por isso as 5 chamadas falharam. A mensagem `Falhou:` saiu vazia porque, em falha de conexão, `ErrorDetails.Message` é nulo (só existe quando o servidor responde com corpo), e o aviso final também citava a porta errada.
+
+**Correção:** `docs/carregar-demo.ps1`, `mock/simulador.ps1` e `docs/teste-fumaca.ps1` passaram a (a) procurar sozinhos a API em `https://localhost:8443` e depois em `http://localhost:8080` quando não recebem `-Api`, avisando se nenhuma responde; (b) aceitar o certificado autoassinado sempre, com `Add-Type` protegido contra execução repetida na mesma sessão do VS Code (antes daria erro de tipo já existente); (c) mostrar `Exception.Message` quando não há corpo de resposta; (d) citar o endereço real no aviso final; (e) usar `return` em vez de `exit` no teste de fumaça para não fechar o terminal do VS Code. Na primeira tentativa de edição, a IA danificou o `carregar-demo.ps1` (o delimitador do bloco parou dentro do `Add-Type`); o problema foi percebido pela contagem de chaves, os originais foram restaurados e a edição refeita.
+
+**Não executado:** os scripts (sem PowerShell no ambiente da IA); apenas balanceamento de chaves/parênteses e conferência dos trechos alterados.
+
+---

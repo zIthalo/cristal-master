@@ -166,7 +166,8 @@ As tabelas ainda **não têm chaves estrangeiras** entre si (o lote guarda o pro
 ```
 cristal-master-main/
 ├── pom.xml, mvnw, mvnw.cmd          # Maven e wrapper
-├── iniciar.bat, iniciar.ps1         # inicia a API em HTTPS para uso no celular (câmera/QR)
+├── iniciar.bat, iniciar.ps1         # um clique: sobe a API em HTTPS, libera o firewall, abre o navegador e mostra o QR do celular
+├── docs/acesso-modelo.html          # página com o QR Code do endereço (gerada em certs\acesso.html)
 ├── .env.example                     # modelo das variáveis locais (DB_USUARIO, DB_SENHA)
 ├── docs/qrcodes-demo.html           # 6 QR Codes de demonstração (imagens em docs/qrcodes/)
 ├── docs/carregar-demo.ps1           # carrega 5 lotes de demonstração
@@ -258,10 +259,15 @@ cristal-master-main/
 
 A câmera do celular só lê QR Code em **HTTPS** (ou em `localhost`). Por isso existe o perfil `https` e um iniciador que faz tudo sozinho:
 
-1. Dê **duplo clique em `iniciar.bat`** (usa o H2 embutido; para MySQL, rode `iniciar.bat -Banco mysql` com o MySQL ligado) (ou rode `powershell -ExecutionPolicy Bypass -File iniciar.ps1`). Na primeira vez ele confere o Java 17+, gera um certificado local em `certs\` (fora do Git), compila o programa (`target\cristalmaster-0.0.1-SNAPSHOT.jar`) e sobe a API em HTTPS.
-2. O terminal mostra o endereço para o celular, no formato `https://IP-DO-COMPUTADOR:8443/`. O celular precisa estar **na mesma rede Wi-Fi**. Se não abrir, libere a porta 8443 no firewall (o comando aparece no terminal; rode-o como Administrador).
-3. No celular, o navegador avisa que o certificado não é confiável (é autoassinado): toque em **Avançado** e continue. Depois permita o uso da câmera ao tocar em **Ler QR**.
-4. Para instalar como app: menu do navegador > **Adicionar à tela inicial**.
+**Em um clique:** dê **duplo clique em `iniciar.bat`** (usa o H2 embutido; para MySQL, rode `iniciar.bat -Banco mysql` com o MySQL ligado). Ele faz tudo sozinho:
+
+1. Confere o Java 17+ (procura no `JAVA_HOME` e no PATH) e gera, na primeira vez, o certificado local (`certs\`) e o programa (`target\cristalmaster-0.0.1-SNAPSHOT.jar`).
+2. Libera a porta **8443** no firewall. Na primeira vez o Windows pede permissão de Administrador: clique em **Sim**.
+3. Sobe a API em HTTPS e, quando ela fica pronta, **abre o navegador** no sistema (`https://localhost:8443/`) e uma **página com o QR Code** do endereço para o celular.
+4. No celular (mesmo Wi-Fi), **aponte a câmera para o QR Code da tela** ou digite o endereço mostrado (`https://IP-DO-COMPUTADOR:8443/`). Se o navegador avisar que o certificado não é confiável (é autoassinado), toque em **Avançado** e continue. Depois toque em **Ler QR** e permita a câmera.
+5. (Opcional) Para instalar como app: menu do navegador > **Adicionar à tela inicial**.
+
+Mantenha a janela preta aberta enquanto usar o sistema. Para encerrar, feche-a ou use `Ctrl + C`. Se o celular não abrir a página, veja "Problemas comuns no celular".
 
 Observações:
 
@@ -298,7 +304,7 @@ Este roteiro reproduz o dia a dia do almoxarifado: o **celular** faz o papel do 
    ```powershell
    powershell -ExecutionPolicy Bypass -File docs\carregar-demo.ps1 -Api https://localhost:8443
    ```
-   Deve aparecer `Criado: LOT201` até `LOT205`. Atualize o painel: a seção **Próximo a sair de cada produto** passa a mostrar **LOT201** (Resina Cristal, fileira F01), **LOT204** (Aditivo Azul, F04) e **LOT205** (Aditivo Vermelho, F05). O LOT203 não aparece porque já está vencido.
+   Deve aparecer `API encontrada em https://localhost:8443` e depois `Criado: LOT201` até `LOT205` (também funciona clicando em Run no VS Code). Atualize o painel: a seção **Próximo a sair de cada produto** passa a mostrar **LOT201** (Resina Cristal, fileira F01), **LOT204** (Aditivo Azul, F04) e **LOT205** (Aditivo Vermelho, F05). O LOT203 não aparece porque já está vencido.
 6. **Abra os QR Codes:** dê duplo clique em `docs\qrcodes-demo.html` (abre no navegador do computador, em outra janela ou outro monitor).
 7. **No celular:** conectado ao mesmo Wi-Fi, abra `https://IP-DO-COMPUTADOR:8443/`. No aviso de certificado, toque em **Avançado** e continue. Toque em **Ler QR** e **permita a câmera**. (Opcional: menu do navegador > **Adicionar à tela inicial**.)
 
@@ -354,7 +360,7 @@ Com a API parada, **apague a pasta `dados\`** (H2 padrão; se o projeto está no
 | A câmera não abre | Página em `http://` (não HTTPS) ou permissão negada | Use `https://...:8443`; nas configurações do site, permita a câmera |
 | O botão **Ler QR** não aparece | Navegador sem `BarcodeDetector` (iPhone, Firefox) e sem `js/jsQR.js` | Coloque o `jsQR.js` (veja "Uso no celular") ou digite o código |
 | O QR lê, mas o código vem estranho | O QR tem outro conteúdo (por exemplo, um link) | O sistema usa o texto exato do QR: ele deve conter só o código, como `LOT201` |
-| `Falha ao conectar` ao rodar os scripts em HTTPS | Faltou o `-Api https://localhost:8443` | Repita o comando com `-Api` |
+| `Falhou:` (sem mensagem) ou `Falha ao conectar` ao rodar `carregar-demo.ps1`, `simulador.ps1` ou `teste-fumaca.ps1` | A API não está no endereço que o script tentou (ex.: a API sobe em `https://localhost:8443` com o `iniciar.bat`, mas o script usou `http://localhost:8080`) | Sem `-Api`, os scripts já procuram sozinhos a API em `https://localhost:8443` e depois em `http://localhost:8080`; se a API estiver fora do ar, eles avisam. Também dá para forçar: `-Api https://localhost:8443` |
 | `A fileira F01 já está ocupada` | O banco já tem os lotes da demonstração | Zere o banco (seção acima) |
 
 **Demonstração da regra FIFO (sem banco e sem API):**

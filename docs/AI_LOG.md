@@ -1193,3 +1193,47 @@ Entradas adicionadas ao final, sem alterar o histórico anterior. Contexto: a au
 **Não executado:** os scripts (sem PowerShell no ambiente da IA); apenas balanceamento de chaves/parênteses e conferência dos trechos alterados.
 
 ---
+
+## Prompt 58 (21/11/2026)
+
+**Prompt enviado:**
+
+> Rodei o iniciar.bat e isto apareceu. *(saída: Java 25 detectado; "Projeto dentro do OneDrive: o banco fica em ...\AppData\Local\CristalMaster"; "Iniciando o sistema..."; "nenhum atributo de manifesto principal em target\cristalmaster-0.0.1-SNAPSHOT.jar"; "O sistema encerrou antes de ficar pronto.")*
+
+**Diagnóstico:** o Java e o desvio do banco para fora do OneDrive funcionaram. O erro `no main manifest attribute` significa que o `.jar` em `target\` existe, mas é o simples (sem `Main-Class` do Spring Boot): o empacotamento (`repackage`) não terminou em algum build anterior, por exemplo interrompido ou travado pelo OneDrive. O `pom.xml` está correto (plugin `spring-boot-maven-plugin` padrão). A falha de projeto estava no `iniciar.ps1`, que só verificava se o arquivo existia e se o `pom.xml` era mais novo, e não se o `.jar` era executável.
+
+**Correção:** `iniciar.ps1` agora (a) abre o `.jar` como zip e confere se o `META-INF/MANIFEST.MF` tem `Main-Class`; (b) regenera o programa quando o `.jar` não é executável ou quando `pom.xml` ou algum arquivo de `src` é mais novo; (c) apaga o `.jar` antigo antes de gerar e, se ele estiver em uso, avisa; (d) confere de novo o resultado do build e orienta o `clean package` se ainda não for executável. README: nova linha em "Problemas comuns".
+
+**Não executado:** o script (sem PowerShell no ambiente da IA). A causa exata do build interrompido anterior não pôde ser confirmada.
+
+---
+
+## Prompt 59 (21/11/2026)
+
+**Prompt enviado:**
+
+> Estou neste passo do readme: "Carregue os 5 lotes de demonstração [...] `powershell -ExecutionPolicy Bypass -File docs\carregar-demo.ps1 -Api https://localhost:8443`". Mas meu terminal retorna isto: *(5 linhas `Falhou: O servidor remoto retornou um erro: (400) Solicitação Incorreta.` e `Pronto. Abra https://localhost:8443/ no navegador.`)*
+
+**Diagnóstico:** a API estava no ar e acessível por HTTPS (a conexão não falhou); o `400` vem de regra de negócio. Lendo `EstoqueService.cadastrarLote`, as únicas recusas com 400 são validade não posterior à entrada (não é o caso: as datas do script são válidas), código de lote repetido e fileira ocupada. Logo, os 5 lotes provavelmente já estavam no banco (carga anterior). A IA não conseguiu confirmar isso pelo terminal do usuário; o script escondia a mensagem real porque o Windows PowerShell 5.1 não preenche `ErrorDetails.Message` nesse caso.
+
+**Correção:** `docs/carregar-demo.ps1` agora lê o corpo da resposta de erro e mostra a mensagem da API, informa `Ja existia: LOTxxx` quando o lote já foi carregado e avisa como zerar o banco. README: linha em "Problemas comuns".
+
+**Não executado:** o script (sem PowerShell no ambiente da IA).
+
+---
+
+## Prompt 60 (21/11/2026)
+
+**Prompt enviado:**
+
+> Estou no computador da faculdade e meu projeto não está rodando. segue a saída do terminal: *(`.\mvnw.cmd -v` mostra Java 11.0.16 (OpenLogic, `C:\Program Files\OpenJDK\jdk-11.0.16.8-hotspot`); depois `$env:JAVA_HOME = "C:\Program Files\Java\jdk-17"` e novo `.\mvnw.cmd -v` retorna "The JAVA_HOME environment variable is not defined correctly")*
+
+**Diagnóstico:** o computador do laboratório só tem Java 11, e o projeto exige 17+ (Spring Boot 4). O usuário copiou literalmente a linha de exemplo do README (`C:\Program Files\Java\jdk-17`), pasta que não existe nessa máquina; por isso o `mvnw` passou a recusar o `JAVA_HOME`. Rebaixar o projeto para Java 11 não é possível (exigiria voltar ao Spring Boot 2.7, sem suporte).
+
+**Solução imediata (comandos entregues ao usuário):** `Remove-Item Env:JAVA_HOME`; baixar o Eclipse Temurin 17 em zip (`https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse`, ~190 MB, sem instalar e sem Administrador) para `%USERPROFILE%\jdk17`; apontar o `JAVA_HOME` para a pasta extraída e conferir com `.\mvnw.cmd -v`. O link foi conferido em pesquisa na web; o download em si não pôde ser testado no ambiente da IA.
+
+**Melhoria no projeto:** `iniciar.ps1` agora procura um JDK portátil na pasta `jdk\` do projeto e, se não houver Java 17+ no computador, pergunta se pode baixar o Temurin 17 para lá (e usa-o, apontando o `JAVA_HOME` só naquela janela). `.gitignore` ignora `jdk/`. README: nova linha em "Problemas comuns". Também foi observado que o exemplo do README induz a erro e precisa ser conferido antes de usar.
+
+**Não executado:** o script alterado (sem PowerShell no ambiente da IA) e o download. A rede da faculdade pode bloquear o download; nesse caso, baixar o zip em outro computador e extrair em `jdk\`.
+
+---

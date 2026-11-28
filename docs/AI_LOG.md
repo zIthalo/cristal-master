@@ -1207,8 +1207,6 @@ Entradas adicionadas ao final, sem alterar o histórico anterior. Contexto: a au
 **Não executado:** o script (sem PowerShell no ambiente da IA). A causa exata do build interrompido anterior não pôde ser confirmada.
 
 ---
-<<<<<<< HEAD
-=======
 
 ## Prompt 59 (21/11/2026)
 
@@ -1239,4 +1237,3 @@ Entradas adicionadas ao final, sem alterar o histórico anterior. Contexto: a au
 **Não executado:** o script alterado (sem PowerShell no ambiente da IA) e o download. A rede da faculdade pode bloquear o download; nesse caso, baixar o zip em outro computador e extrair em `jdk\`.
 
 ---
->>>>>>> ac0f939c11bddaa7bb9961f0eb8a7f8aa9adaa4f

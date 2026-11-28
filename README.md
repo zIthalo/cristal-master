@@ -248,7 +248,9 @@ cristal-master-main/
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
 | `release version 17 not supported` | `JAVA_HOME` com Java antigo | Passo 2 |
+| `The JAVA_HOME environment variable is not defined correctly` | O `JAVA_HOME` aponta para uma pasta que não existe (por exemplo, o caminho de exemplo `C:\Program Files\Java\jdk-17` copiado sem conferir) | Desfaça com `Remove-Item Env:JAVA_HOME` e use o `iniciar.bat`, que acha o Java sozinho ou oferece baixar um JDK 17 portátil (pasta `jdk\`, sem Administrador). Num computador de laboratório com Java 11, é o caminho mais simples |
 | `Unable to determine Dialect without JDBC metadata` | A API não conectou no banco (a causa real está mais acima no log, na linha do `HikariPool`). Só acontece com MySQL | Confirme que o MySQL está ligado e refaça o passo 3 |
+| `nenhum atributo de manifesto principal em target\...jar` (`no main manifest attribute`) | O `.jar` em `target\` é o simples, sem o empacotamento do Spring Boot (um build interrompido ou travado pelo OneDrive o deixou assim) | O `iniciar.bat` agora detecta e gera de novo sozinho. Manualmente: apague `target\cristalmaster-0.0.1-SNAPSHOT.jar` e rode `.\mvnw.cmd clean package "-Dmaven.test.skip=true"` |
 | `Database may be already in use` / `The file is locked` (H2) | Outro programa está segurando o arquivo `dados\cristalmaster.mv.db`: outra janela com a API, a IDE (VS Code/Eclipse) ou o OneDrive sincronizando a pasta | O `iniciar.bat` avisa e oferece encerrar o outro programa; projetos dentro do OneDrive passam a guardar o banco em `%LOCALAPPDATA%\CristalMaster`. Manualmente: encerre o outro `java` ou defina `$env:DB_ARQUIVO = "C:/CristalMaster/cristalmaster"` antes de subir |
 | `Access denied for user 'root'` | Senha errada | Refaça o passo 3 |
 | `8080 already in use` | Outra instância da API rodando | Encerre-a (Ctrl + C na outra janela) |
@@ -361,7 +363,7 @@ Com a API parada, **apague a pasta `dados\`** (H2 padrão; se o projeto está no
 | O botão **Ler QR** não aparece | Navegador sem `BarcodeDetector` (iPhone, Firefox) e sem `js/jsQR.js` | Coloque o `jsQR.js` (veja "Uso no celular") ou digite o código |
 | O QR lê, mas o código vem estranho | O QR tem outro conteúdo (por exemplo, um link) | O sistema usa o texto exato do QR: ele deve conter só o código, como `LOT201` |
 | `Falhou:` (sem mensagem) ou `Falha ao conectar` ao rodar `carregar-demo.ps1`, `simulador.ps1` ou `teste-fumaca.ps1` | A API não está no endereço que o script tentou (ex.: a API sobe em `https://localhost:8443` com o `iniciar.bat`, mas o script usou `http://localhost:8080`) | Sem `-Api`, os scripts já procuram sozinhos a API em `https://localhost:8443` e depois em `http://localhost:8080`; se a API estiver fora do ar, eles avisam. Também dá para forçar: `-Api https://localhost:8443` |
-| `A fileira F01 já está ocupada` | O banco já tem os lotes da demonstração | Zere o banco (seção acima) |
+| `Falhou: ... (400) Solicitação Incorreta` ou `Ja existia: LOT201` ao rodar `carregar-demo.ps1` | O banco já tem os lotes da demonstração (código repetido ou fileira F01 a F05 ocupada). Não é erro: os dados já estão lá | Abra `/api/lotes` ou o painel para conferir. Para recomeçar, zere o banco (seção acima) |
 
 **Demonstração da regra FIFO (sem banco e sem API):**
 

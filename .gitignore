@@ -46,3 +46,6 @@ certs/
 
 ### Banco H2 local ###
 dados/
+
+### JDK portatil baixado pelo iniciar.bat ###
+jdk/

@@ -45,9 +45,16 @@ foreach ($l in $lotes) {
     $r = Invoke-RestMethod -Method Post -Uri "$u/api/lotes" -ContentType "application/json" -Body $l
     "Criado: $($r.codigoQr)"
   } catch {
+    # Pega a mensagem que a API devolveu (o texto padrao do Windows so diz "Solicitacao Incorreta").
     $msg = $_.ErrorDetails.Message
+    if (-not $msg -and $_.Exception.Response) {
+        try { $msg = (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() } catch { }
+    }
     if (-not $msg) { $msg = $_.Exception.Message }
-    "Falhou: $msg"
+    $cod = ($l | ConvertFrom-Json).codigoQr
+    if ($msg -match 'existe um lote') { "Ja existia: $cod (lote ja carregado antes)" }
+    elseif ($msg -match 'ocupada') { "Fileira ocupada para $cod (ja ha outro lote nela): $msg" }
+    else { "Falhou ($cod): $msg" }
   }
 }
-"Pronto. Abra $Api/ no navegador."
+"Pronto. Abra $Api/ no navegador. Para zerar e recarregar: pare a API, apague a pasta do banco (veja o README, Zerar o banco) e rode de novo."

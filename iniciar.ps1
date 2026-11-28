@@ -45,9 +45,52 @@ if (-not $javaExe) {
     }
   }
 }
+
+# 1b) Sem Java 17+ no computador (comum em laboratorios): usa o JDK portatil da pasta jdk\ do projeto ou oferece baixar
+# um JDK 17 (Eclipse Temurin, ~190 MB, sem instalar e sem precisar de Administrador).
+function AcharJdkLocal {
+  $pasta = Get-ChildItem 'jdk' -Directory -ErrorAction SilentlyContinue |
+    Where-Object { Test-Path (Join-Path $_.FullName 'bin\java.exe') } | Select-Object -First 1
+  if ($pasta) { return (Join-Path $pasta.FullName 'bin\java.exe') }
+  return $null
+}
 if (-not $javaExe) {
-  Write-Host 'Nao encontrei um Java 17 ou mais novo. Instale o JDK 17+ ou ajuste o JAVA_HOME, por exemplo:' -ForegroundColor Red
-  Write-Host '  $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"'
+  $local = AcharJdkLocal
+  if ($local) {
+    $infoLocal = InfoJava $local
+    if ($infoLocal.Versao -ge 17) { $javaExe = $local; $info = $infoLocal; if ($info.Pasta) { $env:JAVA_HOME = $info.Pasta } }
+  }
+}
+if (-not $javaExe) {
+  Write-Host 'Nao encontrei um Java 17 ou mais novo neste computador.' -ForegroundColor Yellow
+  $resp = Read-Host 'Baixar um JDK 17 portatil para a pasta jdk\ do projeto (cerca de 190 MB; sem instalar, sem Administrador)? (S/N)'
+  if ($resp -match '^[sSyY]') {
+    $anterior = $ProgressPreference
+    try {
+      $ProgressPreference = 'SilentlyContinue'
+      [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+      New-Item -ItemType Directory -Force -Path 'jdk' | Out-Null
+      $zipJdk = Join-Path (Resolve-Path 'jdk').Path 'jdk17.zip'
+      Write-Host 'Baixando o JDK 17 (pode levar alguns minutos)...'
+      Invoke-WebRequest -Uri 'https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse?project=jdk' -OutFile $zipJdk -UseBasicParsing
+      Write-Host 'Extraindo...'
+      Expand-Archive -Path $zipJdk -DestinationPath 'jdk' -Force
+      Remove-Item $zipJdk -Force -ErrorAction SilentlyContinue
+    } catch {
+      Write-Host "Nao foi possivel baixar o JDK: $($_.Exception.Message)" -ForegroundColor Red
+      Write-Host 'Se a rede bloqueia o download, baixe o zip em https://adoptium.net (Temurin 17, Windows x64, .zip) e extraia em jdk\ dentro do projeto.'
+      exit 1
+    } finally { $ProgressPreference = $anterior }
+    $local = AcharJdkLocal
+    if ($local) {
+      $infoLocal = InfoJava $local
+      if ($infoLocal.Versao -ge 17) { $javaExe = $local; $info = $infoLocal; if ($info.Pasta) { $env:JAVA_HOME = $info.Pasta } }
+    }
+  }
+}
+if (-not $javaExe) {
+  Write-Host 'Sem Java 17 ou mais novo nao da para rodar. Instale o JDK 17+ ou aponte o JAVA_HOME para a pasta real do JDK, por exemplo:' -ForegroundColor Red
+  Write-Host '  $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"   (confira antes se essa pasta existe)'
   exit 1
 }
 Write-Host "Java: $javaExe (versao $($info.Versao))"
@@ -78,14 +121,52 @@ if (-not (Test-Path $cert)) {
   if ($LASTEXITCODE -ne 0) { Write-Host 'Falha ao gerar o certificado.' -ForegroundColor Red; exit 1 }
 }
 
-# 4) Programa (.jar): compila se nao existir ou se o pom.xml for mais novo que ele
+# 4) Programa (.jar): compila se nao existir, se estiver desatualizado (pom.xml ou src mais novos) ou se NAO for
+# executavel (um build interrompido deixa o .jar simples, sem o empacotamento do Spring Boot: "no main manifest").
 $jar = 'target\cristalmaster-0.0.1-SNAPSHOT.jar'
+
+function JarExecutavel([string]$caminho) {
+  try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $caminho).Path)
+    try {
+      $entrada = $zip.GetEntry('META-INF/MANIFEST.MF')
+      $leitor = New-Object System.IO.StreamReader($entrada.Open())
+      $texto = $leitor.ReadToEnd()
+      $leitor.Close()
+    } finally { $zip.Dispose() }
+    return ($texto -match 'Main-Class:')
+  } catch { return $false }
+}
+
 $refazer = -not (Test-Path $jar)
-if (-not $refazer) { if ((Get-Item $jar).LastWriteTime -lt (Get-Item 'pom.xml').LastWriteTime) { $refazer = $true } }
+if (-not $refazer) {
+  $jarInfo = Get-Item $jar
+  if ($jarInfo.LastWriteTime -lt (Get-Item 'pom.xml').LastWriteTime) {
+    $refazer = $true
+  } elseif (-not (JarExecutavel $jar)) {
+    Write-Host 'O .jar existente nao e executavel (empacotamento incompleto). Vou gerar de novo.' -ForegroundColor Yellow
+    $refazer = $true
+  } else {
+    $maisNovo = Get-ChildItem 'src' -Recurse -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    if ($maisNovo -and $maisNovo.LastWriteTime -gt $jarInfo.LastWriteTime) { $refazer = $true }
+  }
+}
 if ($refazer) {
-  Write-Host 'Gerando o programa (primeira vez, pode levar alguns minutos)...'
+  Write-Host 'Gerando o programa (pode levar alguns minutos)...'
+  if (Test-Path $jar) {
+    try { Remove-Item $jar -Force -ErrorAction Stop }
+    catch {
+      Write-Host 'Nao consegui apagar o .jar antigo: ele esta em uso. Feche outras janelas do Cristal Master e tente de novo.' -ForegroundColor Red
+      exit 1
+    }
+  }
   & .\mvnw.cmd -q package "-Dmaven.test.skip=true"
   if ($LASTEXITCODE -ne 0) { Write-Host 'O build falhou. Veja o README (secao Problemas comuns).' -ForegroundColor Red; exit 1 }
+  if (-not (Test-Path $jar) -or -not (JarExecutavel $jar)) {
+    Write-Host 'O build terminou, mas o .jar gerado nao e executavel. Rode .\mvnw.cmd clean package "-Dmaven.test.skip=true" e veja se algum erro aparece na etapa repackage.' -ForegroundColor Red
+    exit 1
+  }
 }
 
 # 4b) Banco H2: o OneDrive costuma travar o arquivo do banco ("The file is locked"). Se o projeto esta dentro do

@@ -1237,3 +1237,17 @@ Entradas adicionadas ao final, sem alterar o histórico anterior. Contexto: a au
 **Não executado:** o script alterado (sem PowerShell no ambiente da IA) e o download. A rede da faculdade pode bloquear o download; nesse caso, baixar o zip em outro computador e extrair em `jdk\`.
 
 ---
+
+## Prompt 61 (21/11/2026)
+
+**Prompt enviado:**
+
+> Abri o meu iniciar.bat e recebi este retorno: *("Aviso de segurança ... Deseja executar ...\iniciar.ps1? [N] [R] [U]" respondido com R; "o JAVA_HOME (...jdk-11.0.16.8-hotspot\) aponta para um Java antigo (versao 11)"; "Java: C:\Program Files\Common Files\Oracle\Java\javapath\java.exe (versao 27)"; falha do `maven-compiler-plugin` com `ExceptionInInitializerError: com.sun.tools.javac.tree.EndPosTable` e avisos de `lombok.permit.Permit`)*
+
+**Diagnóstico:** (1) O Windows pediu confirmação porque os arquivos vieram de download (marca de zona da Internet) e a política do computador exige isso. (2) A detecção do `iniciar.ps1` aceitou qualquer Java 17 ou mais novo e escolheu o Java 27 do PATH; o Lombok do projeto ainda não suporta o `javac` dessa versão, o que gera esse `ExceptionInInitializerError` (o Java 25, usado antes pela equipe, compilou normalmente). Erro de projeto do script: faltava um limite máximo.
+
+**Correção:** `iniciar.ps1` passa a exigir JDK (com `javac`) de 17 a 25; procura em `JAVA_HOME`, no PATH, em pastas comuns de instalação, na pasta `jdk\` do projeto e, por último, oferece baixar o JDK 17 portátil; avisa por que ignorou cada Java; usa o `java.home` real (e não o atalho `javapath`) para executar o programa e para o `keytool`. `iniciar.bat` executa `Unblock-File` nos scripts antes de iniciar. README: faixa 17 a 25 e duas novas linhas em "Problemas comuns".
+
+**Não executado:** o script (sem PowerShell no ambiente da IA). O limite de 25 vem do resultado observado (Java 25 compilou, Java 27 falhou); versões 26 e 28+ não foram testadas.
+
+---

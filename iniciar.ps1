@@ -7,9 +7,14 @@ param([ValidateSet('h2','mysql')][string]$Banco = 'h2')
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-# 1) Java 17+ (procura primeiro no JAVA_HOME, depois no PATH)
+# 1) Java: precisa ser um JDK de 17 a 25. Versoes mais novas (ex.: 27) ainda nao funcionam com o Lombok do projeto
+# ("ExceptionInInitializerError ... EndPosTable"). Ordem: JAVA_HOME, PATH, pastas comuns de instalacao, pasta jdk\ do
+# projeto e, por ultimo, oferece baixar um JDK 17 portatil.
 # Obs.: o "java -version" escreve na saida de erro; por isso a checagem roda com Continue (com Stop o PowerShell
 # 5.1 lancaria excecao e a versao apareceria como 0).
+$VERSAO_MIN = 17
+$VERSAO_MAX = 25
+
 function InfoJava([string]$exe) {
   $antes = $ErrorActionPreference
   $ErrorActionPreference = 'Continue'
@@ -23,46 +28,57 @@ function InfoJava([string]$exe) {
   return @{ Versao = $v; Pasta = $pasta }
 }
 
-$javaExe = $null
-if ($env:JAVA_HOME) {
-  $candidato = Join-Path $env:JAVA_HOME 'bin\java.exe'
-  if (Test-Path $candidato) {
-    $info = InfoJava $candidato
-    if ($info.Versao -ge 17) { $javaExe = $candidato }
-    else { Write-Host "Aviso: o JAVA_HOME ($env:JAVA_HOME) aponta para um Java antigo (versao $($info.Versao)). Procurando outro..." -ForegroundColor Yellow }
-  } else {
-    Write-Host "Aviso: o JAVA_HOME ($env:JAVA_HOME) nao tem bin\java.exe. Procurando outro..." -ForegroundColor Yellow
+$script:javaExe = $null
+$script:info = $null
+function Testar([string]$exe, [string]$origem) {
+  if (-not $exe -or -not (Test-Path $exe)) { return $false }
+  $i = InfoJava $exe
+  $temJavac = $false
+  if ($i.Pasta) { $temJavac = Test-Path (Join-Path $i.Pasta 'bin\javac.exe') }
+  if ($i.Versao -ge $VERSAO_MIN -and $i.Versao -le $VERSAO_MAX -and $temJavac) {
+    $real = Join-Path $i.Pasta 'bin\java.exe'
+    if (-not (Test-Path $real)) { $real = $exe }
+    $script:javaExe = $real
+    $script:info = $i
+    $env:JAVA_HOME = $i.Pasta   # o mvnw usa o JAVA_HOME (so nesta janela)
+    return $true
   }
-}
-if (-not $javaExe) {
-  $cmd = Get-Command java -ErrorAction SilentlyContinue
-  if ($cmd) {
-    $info = InfoJava $cmd.Source
-    if ($info.Versao -ge 17) {
-      $javaExe = $cmd.Source
-      # O mvnw usa o JAVA_HOME: aponta (so nesta janela) para o mesmo Java encontrado.
-      if ($info.Pasta) { $env:JAVA_HOME = $info.Pasta }
-    }
-  }
+  if ($i.Versao -eq 0) { $motivo = 'nao consegui ler a versao' }
+  elseif (-not $temJavac) { $motivo = "Java $($i.Versao) sem compilador (e um JRE, nao um JDK)" }
+  else { $motivo = "Java $($i.Versao) fora da faixa $VERSAO_MIN a $VERSAO_MAX" }
+  Write-Host "Ignorando $origem : $motivo." -ForegroundColor Yellow
+  return $false
 }
 
-# 1b) Sem Java 17+ no computador (comum em laboratorios): usa o JDK portatil da pasta jdk\ do projeto ou oferece baixar
-# um JDK 17 (Eclipse Temurin, ~190 MB, sem instalar e sem precisar de Administrador).
 function AcharJdkLocal {
   $pasta = Get-ChildItem 'jdk' -Directory -ErrorAction SilentlyContinue |
     Where-Object { Test-Path (Join-Path $_.FullName 'bin\java.exe') } | Select-Object -First 1
   if ($pasta) { return (Join-Path $pasta.FullName 'bin\java.exe') }
   return $null
 }
-if (-not $javaExe) {
-  $local = AcharJdkLocal
-  if ($local) {
-    $infoLocal = InfoJava $local
-    if ($infoLocal.Versao -ge 17) { $javaExe = $local; $info = $infoLocal; if ($info.Pasta) { $env:JAVA_HOME = $info.Pasta } }
+
+$achou = $false
+if ($env:JAVA_HOME) { $achou = Testar (Join-Path $env:JAVA_HOME 'bin\java.exe') "JAVA_HOME ($env:JAVA_HOME)" }
+if (-not $achou) {
+  $cmd = Get-Command java -ErrorAction SilentlyContinue
+  if ($cmd) { $achou = Testar $cmd.Source 'o java do PATH' }
+}
+if (-not $achou) {
+  $raizes = @('C:\Program Files\Java', 'C:\Program Files\Eclipse Adoptium', 'C:\Program Files\Zulu', 'C:\Program Files\Microsoft',
+              'C:\Program Files\Amazon Corretto', 'C:\Program Files\OpenJDK', 'C:\Program Files\BellSoft', 'C:\Program Files\Semeru')
+  foreach ($raiz in $raizes) {
+    if ($achou) { break }
+    if (-not (Test-Path $raiz)) { continue }
+    foreach ($pasta in (Get-ChildItem $raiz -Directory -ErrorAction SilentlyContinue | Sort-Object Name -Descending)) {
+      if ($achou) { break }
+      $cand = Join-Path $pasta.FullName 'bin\java.exe'
+      if (Test-Path $cand) { $achou = Testar $cand $pasta.FullName }
+    }
   }
 }
-if (-not $javaExe) {
-  Write-Host 'Nao encontrei um Java 17 ou mais novo neste computador.' -ForegroundColor Yellow
+if (-not $achou) { $achou = Testar (AcharJdkLocal) 'o JDK da pasta jdk\' }
+if (-not $achou) {
+  Write-Host "Nao encontrei um JDK de $VERSAO_MIN a $VERSAO_MAX neste computador." -ForegroundColor Yellow
   $resp = Read-Host 'Baixar um JDK 17 portatil para a pasta jdk\ do projeto (cerca de 190 MB; sem instalar, sem Administrador)? (S/N)'
   if ($resp -match '^[sSyY]') {
     $anterior = $ProgressPreference
@@ -81,18 +97,15 @@ if (-not $javaExe) {
       Write-Host 'Se a rede bloqueia o download, baixe o zip em https://adoptium.net (Temurin 17, Windows x64, .zip) e extraia em jdk\ dentro do projeto.'
       exit 1
     } finally { $ProgressPreference = $anterior }
-    $local = AcharJdkLocal
-    if ($local) {
-      $infoLocal = InfoJava $local
-      if ($infoLocal.Versao -ge 17) { $javaExe = $local; $info = $infoLocal; if ($info.Pasta) { $env:JAVA_HOME = $info.Pasta } }
-    }
+    $achou = Testar (AcharJdkLocal) 'o JDK baixado'
   }
 }
-if (-not $javaExe) {
-  Write-Host 'Sem Java 17 ou mais novo nao da para rodar. Instale o JDK 17+ ou aponte o JAVA_HOME para a pasta real do JDK, por exemplo:' -ForegroundColor Red
-  Write-Host '  $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"   (confira antes se essa pasta existe)'
+if (-not $achou) {
+  Write-Host "Sem um JDK de $VERSAO_MIN a $VERSAO_MAX nao da para rodar. Instale o JDK 17 ou 21 (ou aponte o JAVA_HOME para a pasta real dele; confira antes se ela existe)." -ForegroundColor Red
   exit 1
 }
+$javaExe = $script:javaExe
+$info = $script:info
 Write-Host "Java: $javaExe (versao $($info.Versao))"
 
 # 2) Endereco do computador na rede (o celular acessa por ele). Prefere a placa que tem gateway (a do Wi-Fi/rede),
@@ -113,7 +126,7 @@ if (-not $ip) { $ip = '127.0.0.1' }
 $cert = 'certs\cristalmaster.p12'
 if (-not (Test-Path $cert)) {
   New-Item -ItemType Directory -Force -Path certs | Out-Null
-  $keytool = Join-Path (Split-Path $javaExe) 'keytool.exe'
+  $keytool = Join-Path $info.Pasta 'bin\keytool.exe'
   if (-not (Test-Path $keytool)) { $keytool = 'keytool' }
   & $keytool -genkeypair -alias cristalmaster -keyalg RSA -keysize 2048 -validity 825 `
     -storetype PKCS12 -keystore $cert -storepass cristalmaster -dname 'CN=Cristal Master' `

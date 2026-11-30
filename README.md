@@ -199,7 +199,7 @@ cristal-master-main/
 
 ### O que precisa estar instalado
 
-- **JDK 17 ou mais novo (17, 21, 25...).** Não é preciso instalar o Maven (o projeto traz o `mvnw.cmd`).
+- **JDK de 17 a 25 (recomendado 17 ou 21).** Não é preciso instalar o Maven (o projeto traz o `mvnw.cmd`).
 - **Nenhum banco de dados para instalar.** Por padrão o sistema usa o **H2**, um banco embutido no programa que guarda tudo em um arquivo na pasta `dados\` (criada sozinha). Não é preciso criar banco nem rodar SQL.
 - **MySQL é opcional** (perfil `mysql` ou `xampp`, veja o passo 3). Só instale/ligue o MySQL se quiser usá-lo; no XAMPP, clique em **Start** no módulo **MySQL** (o Apache não é necessário).
 
@@ -210,7 +210,7 @@ cristal-master-main/
    ```powershell
    .\mvnw.cmd -v
    ```
-   A linha `Java version` precisa mostrar **17 ou mais**. Se mostrar menos, ou se o build parar com `release version 17 not supported`, o `JAVA_HOME` aponta para um Java antigo (comum nos computadores da faculdade), mesmo que `java -version` mostre outro. Corrija só nesta janela e confira de novo:
+   A linha `Java version` precisa mostrar **de 17 a 25**. Se mostrar menos, ou se o build parar com `release version 17 not supported`, o `JAVA_HOME` aponta para um Java antigo (comum nos computadores da faculdade), mesmo que `java -version` mostre outro. Corrija só nesta janela e confira de novo:
    ```powershell
    $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"   # ajuste para a pasta do seu JDK
    .\mvnw.cmd -v
@@ -248,6 +248,8 @@ cristal-master-main/
 | Sintoma | Causa provável | O que fazer |
 |---|---|---|
 | `release version 17 not supported` | `JAVA_HOME` com Java antigo | Passo 2 |
+| `ExceptionInInitializerError ... EndPosTable` (Lombok, no `compile`) | O Maven está usando um JDK novo demais (por exemplo, o 27) | Use um JDK de 17 a 25. O `iniciar.bat` já ignora Javas fora dessa faixa e usa outro instalado ou oferece baixar o JDK 17 portátil |
+| `Aviso de segurança ... Execute apenas scripts confiáveis` ao abrir o `iniciar.ps1` | O Windows marca arquivos baixados da Internet | Responda `R` (executar uma vez). O `iniciar.bat` já remove essa marca (`Unblock-File`); manualmente: `Unblock-File .\iniciar.ps1` |
 | `The JAVA_HOME environment variable is not defined correctly` | O `JAVA_HOME` aponta para uma pasta que não existe (por exemplo, o caminho de exemplo `C:\Program Files\Java\jdk-17` copiado sem conferir) | Desfaça com `Remove-Item Env:JAVA_HOME` e use o `iniciar.bat`, que acha o Java sozinho ou oferece baixar um JDK 17 portátil (pasta `jdk\`, sem Administrador). Num computador de laboratório com Java 11, é o caminho mais simples |
 | `Unable to determine Dialect without JDBC metadata` | A API não conectou no banco (a causa real está mais acima no log, na linha do `HikariPool`). Só acontece com MySQL | Confirme que o MySQL está ligado e refaça o passo 3 |
 | `nenhum atributo de manifesto principal em target\...jar` (`no main manifest attribute`) | O `.jar` em `target\` é o simples, sem o empacotamento do Spring Boot (um build interrompido ou travado pelo OneDrive o deixou assim) | O `iniciar.bat` agora detecta e gera de novo sozinho. Manualmente: apague `target\cristalmaster-0.0.1-SNAPSHOT.jar` e rode `.\mvnw.cmd clean package "-Dmaven.test.skip=true"` |
@@ -286,7 +288,7 @@ Este roteiro reproduz o dia a dia do almoxarifado: o **celular** faz o papel do 
 
 | Item | Detalhe |
 |---|---|
-| Computador (Windows) | JDK 17+ e o projeto, como em "Como executar". **Não precisa de MySQL** (usa o H2 embutido) |
+| Computador (Windows) | JDK 17 a 25 e o projeto, como em "Como executar". **Não precisa de MySQL** (usa o H2 embutido) |
 | Celular | Android com **Chrome** (lê QR sem nada extra) ou iPhone/Safari (precisa do arquivo `js/jsQR.js`, veja acima) |
 | Rede | Computador e celular no **mesmo Wi-Fi**. Redes de visitantes ou da faculdade costumam isolar os aparelhos: se o celular não abrir a página, ligue o **roteador/hotspot do celular** e conecte o computador nele |
 | Firewall | Porta **8443** liberada no Windows (comando mostrado pelo `iniciar.bat`, rodado como Administrador) |
